@@ -44,6 +44,7 @@ class TelaVoltaCorredor(FaseBase):
     def __init__(self, game):
         super().__init__(game, (93, 115, 108), '6. Aprovado! Saída da escola →')
         self.colega = NPC('Ana', 370, 300)
+        self.colega.altura_visual = self.jogador.altura_visual
         self.dialogo = GerenciadorDialogo([
             f'Ana: Você conseguiu! {game.nota} pontos! Vamos comemorar?',
             'PeLezin: Vou contar para minha família. Valeu pela força!',
@@ -63,8 +64,10 @@ class TelaVoltaCorredor(FaseBase):
 
     def desenhar(self, tela):
         super().desenhar(tela)
-        sprites.desenhar(tela, 'ana', self.colega.rect, (90, 140, 200))
-        texto(tela, 'Ana • E para conversar', 300, 265, 18)
+        sprites.desenhar(tela, 'ana', self.colega.rect, (90, 140, 200),
+                         altura=self.colega.altura_visual)
+        texto(tela, 'Ana • E para conversar', 300,
+              self.colega.rect.bottom - self.colega.altura_visual - 28, 18)
         if self.dialogo.ativo:
             self.dialogo.desenhar(tela)
 

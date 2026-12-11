@@ -96,6 +96,7 @@ Não há inimigos físicos no jogo. Os verdadeiros adversários de PeLezin são:
 | `ESC`            | Pausar / sair do jogo                       |
 | `E`              | Interagir com NPCs e objetos do cenário     |
 | `ENTER`          | Confirmar ação / avançar diálogos           |
+| `F2`             | Silenciar / ativar os efeitos sonoros       |
 
 ---
 
@@ -202,4 +203,17 @@ Para a primeira versão funcional, o jogo **obrigatoriamente** deve ter:
 
 ## 14. O Que Temos Até Hoje (solicitado pelo professor)
 
-- **Acho que nossa equipe do one more try já conseguiu realizar 70%-80% do que esperávamos, tendo em vista que já cumprimos com quase todos os requisitos que colocamos anteriormente no readme, movimentação, mecânica principal da prova, diálogos, já estamos na reta final da implementação de sprites e de mecânicas, tendo também realizado o sistema de pontuação de questões fáceis dificeis e médias, apenas algumas implementações na parte da prova e do refeitório que faltam.**   
+- **Acho que nossa equipe do one more try já conseguiu realizar 70%-80% do que esperávamos, tendo em vista que já cumprimos com quase todos os requisitos que colocamos anteriormente no readme, movimentação, mecânica principal da prova, diálogos, já estamos na reta final da implementação de sprites e de mecânicas, tendo também realizado o sistema de pontuação de questões fáceis dificeis e médias, apenas algumas implementações na parte da prova e do refeitório que faltam.**
+
+### Efeitos sonoros
+
+O jogo inclui 15 efeitos curtos de estilo retrô: passos, portas, diálogos,
+páginas do caderno, descobertas, cadeira, início, sino da prova, acertos,
+erros, dicas, aviso nos últimos dez segundos, vitória e viagem no tempo.
+Use **F2** para silenciar ou reativar os efeitos. Os passos só tocam quando
+o personagem realmente se desloca; não há som repetido ao pressionar uma parede.
+
+Os arquivos WAV ficam em `assets/sons/` e foram criados por síntese sonora
+para este projeto. O jogo usa o mixer do Pygame e continua funcionando sem
+áudio caso o computador não tenha um dispositivo disponível.
+Para gerar novamente os mesmos arquivos, execute `python scripts/gerar_sons.py`.

@@ -10,6 +10,7 @@ from jogo.objetos.objetos_cenarios import Chao, Porta
 from jogo.objetos.sala_prova_objetos import MesaProfessor, Carteira
 from jogo.ui.interface import texto
 from jogo.sistemas.sprites import sprites
+from jogo.sistemas.sons import sons
 
 
 class TelaSalaProva(FaseExploracao):
@@ -27,6 +28,10 @@ class TelaSalaProva(FaseExploracao):
         self.carteira.destacada = True
         self.colegas = [NPC('Lucas', 223, 245), NPC('Bia', 403, 245),
                         NPC('Rafa', 583, 245), NPC('Lia', 403, 370), NPC('Davi', 583, 370)]
+        self.jogador.rect.topleft = (95, 335)
+        self.imagem_fundo = sprites.carregar_fundo('sala', (800, 600))
+        if self.imagem_fundo is not None:
+            self.configurar_sala_ilustrada()
         self.adicionar(self.professor, self.conversar_professor)
         self.adicionar(self.colegas[0], lambda: self.falar([
             'Lucas: Minha cabeça fica em branco só de olhar para o quadro...',
@@ -39,7 +44,9 @@ class TelaSalaProva(FaseExploracao):
         self.adicionar(self.carteira, self.sentar)
         self.volta = self.adicionar(Porta(25, 300, 48, 100, '< Pátio'),
                                    lambda: self.ir(TelaCorredor, True))
-        self.jogador.rect.topleft = (95, 335)
+        if self.imagem_fundo is not None:
+            self.volta.rect = pygame.Rect(713, 99, 79, 213)
+            self.volta.area_interacao = pygame.Rect(714, 314, 78, 56)
         self.ambiente_tempo = 0
         self.escolhendo = False
         self.posicao_antes_de_sentar = None
@@ -59,6 +66,89 @@ class TelaSalaProva(FaseExploracao):
         self.selecionada = None
         self.transicao = 0
 
+    def configurar_sala_ilustrada(self):
+        # Três fileiras de quatro carteiras, nas posições pintadas na imagem.
+        fileiras = (
+            (304, 103, 380, 27, 322, 48, 50, 100,
+             ((138, 84, 179), (285, 82, 326), (437, 84, 479), (584, 86, 629))),
+            (370, 111, 460, 21, 394, 54, 58, 114,
+             ((114, 94, 159), (279, 90, 326), (443, 89, 489), (600, 96, 653))),
+            (454, 140, 566, 28, 482, 62, 74, 132,
+             ((88, 106, 141), (269, 102, 323), (452, 105, 505), (621, 106, 675))),
+        )
+        self.cadeiras = []
+        for topo, altura, base_y, base_h, encosto_y, encosto_w, encosto_h, altura_aluno, colunas in fileiras:
+            for x, largura, centro in colunas:
+                cadeira = Carteira(x, topo)
+                cadeira.rect_visual = pygame.Rect(x, topo, largura, altura)
+                cadeira.rect = pygame.Rect(x, base_y, largura, base_h)
+                cadeira.encosto = pygame.Rect(centro - encosto_w // 2, encosto_y,
+                                              encosto_w, encosto_h)
+                cadeira.posicao_sentado = (centro, cadeira.encosto.bottom - 4)
+                cadeira.altura_aluno = altura_aluno
+                cadeira.ocupante = None
+                self.cadeiras.append(cadeira)
+        self.carteira = self.cadeiras[9]
+        self.carteira.rotulo = 'Sua carteira'
+        self.carteira.destacada = True
+        self.carteira.area_interacao = pygame.Rect(375, 488, 68, 78)
+        self.carteira.area_clique = self.carteira.rect_visual
+        aparencias = ('bruno_costas', 'ana_costas', 'carla_costas', 'ana_costas', 'bruno_costas')
+        for colega, indice, aparencia in zip(self.colegas, (0, 1, 2, 6, 11), aparencias):
+            cadeira = self.cadeiras[indice]
+            cadeira.ocupante = colega
+            colega.nome_sprite = aparencia
+            colega.rect = pygame.Rect(0, 0, 34, 16)
+            colega.rect.midbottom = cadeira.posicao_sentado
+            colega.altura_visual = cadeira.altura_aluno
+            colega.area_interacao = pygame.Rect(cadeira.rect_visual.right + 4,
+                                                cadeira.encosto.top, 52, 60)
+            colega.area_clique = pygame.Rect(0, 0, cadeira.encosto.width + 16,
+                                             colega.altura_visual)
+            colega.area_clique.midbottom = colega.rect.midbottom
+        self.jogador.rect = pygame.Rect(742, 328, 34, 16)
+        self.jogador.velocidade = 3
+        self.area_caminhada = pygame.Rect(16, 292, 768, 298)
+        # Colisão nos pés dos móveis; os corredores entre as fileiras ficam livres.
+        self.mesa_professor.rect = pygame.Rect(530, 320, 158, 28)
+        self.moveis_fixos = [
+            (pygame.Rect(127, 134, 77, 182), pygame.Rect(127, 300, 77, 16)),
+            (pygame.Rect(528, 216, 160, 132), self.mesa_professor.rect),
+            (pygame.Rect(0, 436, 62, 164), pygame.Rect(0, 526, 55, 74)),
+            (pygame.Rect(747, 434, 53, 166), pygame.Rect(752, 526, 48, 74)),
+        ]
+        self.obstaculos = [cadeira.rect for cadeira in self.cadeiras]
+        self.obstaculos.extend(base for _, base in self.moveis_fixos)
+        # A parede da janela é diagonal na ilustração.
+        self.obstaculos.extend((pygame.Rect(0, 292, 124, 35),
+                               pygame.Rect(0, 327, 92, 40),
+                               pygame.Rect(0, 367, 62, 40),
+                               pygame.Rect(0, 407, 30, 38)))
+        self.professor.rect = pygame.Rect(278, 292, 30, 14)
+        self.professor.x_min = 278
+        self.professor.x_max = 492
+        self.professor.velocidade = 44
+        self.professor.altura_visual = 130
+        self.professor.quadro_animacao = 0
+        self.professor.area_interacao = self.professor.rect.inflate(60, 70)
+        self.professor.area_clique = pygame.Rect(0, 0, 70, 130)
+        self.professor.area_clique.midbottom = self.professor.rect.midbottom
+        self.superficie_ambiente = pygame.Surface((800, 600)).convert()
+
+    def atualizar_professor(self):
+        if self.imagem_fundo is None:
+            self.professor.rect.x = round(345 + 105 * math.sin(self.ambiente_tempo * 0.45))
+            return
+        professor = self.professor
+        percurso = professor.x_max - professor.x_min
+        distancia = (self.ambiente_tempo * professor.velocidade) % (2 * percurso)
+        professor.direcao = 1 if distancia < percurso else -1
+        professor.rect.x = round(professor.x_min + distancia if distancia < percurso
+                                 else professor.x_max - (distancia - percurso))
+        professor.quadro_animacao = int(self.ambiente_tempo / 0.14) % 4
+        professor.area_interacao = professor.rect.inflate(60, 70)
+        professor.area_clique.midbottom = professor.rect.midbottom
+
     def conversar_professor(self):
         linhas = ['Professor: Respirem fundo. Cada questão é uma nova chance.',
                   'Professor: São nove questões em 90 segundos. A meta é 50 pontos.',
@@ -70,15 +160,27 @@ class TelaSalaProva(FaseExploracao):
         self.falar(linhas)
 
     def sentar(self):
+        sons.tocar('sentar')
         self.posicao_antes_de_sentar = self.jogador.rect.topleft
-        self.jogador.rect.midbottom = (self.carteira.rect.centerx, self.carteira.rect.top)
+        self.direcao_antes_de_sentar = self.jogador.direcao
+        if self.imagem_fundo is not None:
+            self.jogador.rect.midbottom = self.carteira.posicao_sentado
+            self.jogador.direcao = 'cima'
+            self.jogador.quadro_animacao = 0
+        else:
+            self.jogador.rect.midbottom = (self.carteira.rect.centerx, self.carteira.rect.top)
         self.escolhendo = True
 
     def levantar(self):
+        sons.tocar('sentar')
         self.escolhendo = False
         self.jogador.rect.topleft = self.posicao_antes_de_sentar
+        self.jogador.direcao = self.direcao_antes_de_sentar
 
     def mover_na_sala(self):
+        if self.imagem_fundo is not None:
+            self.mover_em_area(self.area_caminhada, self.obstaculos)
+            return
         anterior = self.jogador.rect.topleft
         teclas = pygame.key.get_pressed()
         direcao = pygame.Vector2(int(teclas[pygame.K_d]) - int(teclas[pygame.K_a]),
@@ -112,6 +214,7 @@ class TelaSalaProva(FaseExploracao):
             self.loja.creditos = 5
             self.game.notificar('Ajuda da Ana: você começa com 5 créditos de dica.')
         self._carregar_botoes_da_questao()
+        sons.tocar('sino')
 
     @property
     def rect_aviso(self):
@@ -134,6 +237,7 @@ class TelaSalaProva(FaseExploracao):
         acertou = indice == questao.correta
         self.prova.responder(questao, acertou)
         self.loja.registrar_resposta(acertou)
+        sons.tocar('acerto' if acertou else 'erro')
         self.feedback = (f'Acertou! +{questao.pontuacao_acerto} pontos.' if acertou else
                          f'{questao.pontuacao_erro} pontos. Correta: {questao.opcoes[questao.correta]}')
         self.espera = 1.3
@@ -144,8 +248,10 @@ class TelaSalaProva(FaseExploracao):
         from jogo.cenas.finais import TelaViagemTempo, TelaVoltaCorredor
         self.game.nota = self.prova.pontuacao_total
         if self.game.nota >= NOTA_APROVACAO:
+            sons.tocar('vitoria')
             self.game.trocar_cena(TelaVoltaCorredor(self.game))
         else:
+            sons.tocar('viagem_tempo')
             self.game.trocar_cena(TelaViagemTempo(self.game, motivo))
 
     def processar_eventos(self, eventos):
@@ -167,9 +273,11 @@ class TelaSalaProva(FaseExploracao):
             if evento.type == pygame.KEYDOWN and evento.key == pygame.K_h:
                 eliminada = self.loja.comprar(self.questoes[self.idx_atual], self.eliminadas)
                 if eliminada is not None:
+                    sons.tocar('dica')
                     self.eliminadas.append(eliminada)
                     self.feedback = 'Dica comprada: uma alternativa errada foi eliminada.'
                 else:
+                    sons.tocar('erro')
                     self.feedback = 'Você precisa de 5 créditos. Limite: 2 dicas por prova.'
                 return
             for i, botao in enumerate(self.botoes_alternativas):
@@ -183,17 +291,22 @@ class TelaSalaProva(FaseExploracao):
                 self.jogador.atualizar_animacao((0, 0), self.game.dt)
             if not self.dialogo.ativo:
                 self.ambiente_tempo += self.game.dt
-                self.professor.rect.x = round(345 + 105 * math.sin(self.ambiente_tempo * 0.45))
+                self.atualizar_professor()
                 self.mover_na_sala()
             return
         self.ambiente_tempo += self.game.dt
+        self.atualizar_professor()
         self.transicao = min(1, self.transicao + self.game.dt / 0.2)
         botoes = self.botoes_assuntos if self.prova is None else self.botoes_alternativas
         for botao in botoes:
             botao.verificar_hover(pygame.mouse.get_pos())
         if self.prova is None:
             return
+        segundo_anterior = math.ceil(self.restante)
         self.restante = max(0, self.restante - self.game.dt)
+        segundo_atual = math.ceil(self.restante)
+        if segundo_atual != segundo_anterior and 0 < segundo_atual <= 10:
+            sons.tocar('alerta')
         if self.restante <= 0:
             self.encerrar('O tempo da prova acabou.')
             return
@@ -207,7 +320,54 @@ class TelaSalaProva(FaseExploracao):
                 self.feedback = ''
                 self._carregar_botoes_da_questao()
 
+    def desenhar_sala_ilustrada(self, tela, rotulos=True):
+        tela.blit(self.imagem_fundo, (0, 0))
+        sentado = self.escolhendo or self.prova is not None
+        camadas = [(base.bottom, 'movel', visual) for visual, base in self.moveis_fixos]
+        camadas.extend((cadeira.rect.bottom, 'carteira', cadeira) for cadeira in self.cadeiras)
+        camadas.append((self.professor.rect.bottom, 'professor', self.professor))
+        if not sentado:
+            camadas.append((self.jogador.rect.bottom, 'jogador', self.jogador))
+        # Móveis à frente cobrem os personagens que passam atrás deles.
+        for _, tipo, objeto in sorted(camadas, key=lambda camada: camada[0]):
+            if tipo == 'movel':
+                tela.blit(self.imagem_fundo, objeto, objeto)
+            elif tipo == 'professor':
+                direcao = 'direita' if objeto.direcao > 0 else 'esquerda'
+                sprites.desenhar(tela, 'professor', objeto.rect, (200, 120, 65),
+                                 direcao, objeto.quadro_animacao, altura=objeto.altura_visual)
+            elif tipo == 'jogador':
+                sprites.desenhar_jogador(tela, objeto)
+            else:
+                cadeira = objeto
+                tela.blit(self.imagem_fundo, cadeira.rect_visual, cadeira.rect_visual)
+                ocupante = self.jogador if cadeira is self.carteira and sentado else cadeira.ocupante
+                if ocupante is not None:
+                    nome = 'pelezin' if ocupante is self.jogador else ocupante.nome_sprite
+                    sprites.desenhar(tela, nome, ocupante.rect, (85, 155, 185),
+                                     direcao='cima', altura=cadeira.altura_aluno)
+                    # O encosto original fica na frente do corpo e esconde as pernas.
+                    tela.blit(self.imagem_fundo, cadeira.encosto, cadeira.encosto)
+                if cadeira.destacada:
+                    pygame.draw.rect(tela, (251, 218, 116), cadeira.encosto.inflate(6, 6),
+                                     2, border_radius=7)
+                    if rotulos and not sentado:
+                        legenda = self.fonte.render('Sua carteira', True, (255, 238, 174))
+                        caixa = legenda.get_rect(midbottom=(cadeira.encosto.centerx,
+                                                            cadeira.rect_visual.top - 4))
+                        pygame.draw.rect(tela, (23, 32, 45), caixa.inflate(12, 8), border_radius=5)
+                        tela.blit(legenda, caixa)
+        if rotulos:
+            for colega in self.colegas[:2]:
+                texto(tela, colega.nome, colega.rect.centerx - 18,
+                      colega.rect.bottom - colega.altura_visual - 22, 16)
+            texto(tela, 'Joaildo', self.professor.rect.centerx - 25,
+                  self.professor.rect.bottom - self.professor.altura_visual - 22, 16)
+
     def desenhar_sala(self, tela):
+        if self.imagem_fundo is not None:
+            self.desenhar_sala_ilustrada(tela)
+            return
         tela.fill((183, 198, 190))
         pygame.draw.rect(tela, (105, 123, 129), (0, 155, 800, 355))
         for y in range(155, 510, 44):
@@ -261,6 +421,15 @@ class TelaSalaProva(FaseExploracao):
         self.desenhar_prova(tela)
 
     def desenhar_ambiente_prova(self, tela):
+        if self.imagem_fundo is not None:
+            self.desenhar_sala_ilustrada(self.superficie_ambiente, rotulos=False)
+            # Mostra a sala e a carteira ocupada sem deformar a perspectiva.
+            tela.fill(FUNDO, (0, 58, 800, 254))
+            recorte = self.superficie_ambiente.subsurface((0, 112, 800, 488))
+            tela.blit(pygame.transform.smoothscale(recorte, (416, 254)), (192, 58))
+            bloco(tela, 'UMA QUESTÃO DE CADA VEZ', (20, 112, 152, 95), 22, SUAVE)
+            bloco(tela, 'Leia. Respire. Você consegue.', (628, 112, 152, 95), 22, SUAVE)
+            return
         pygame.draw.rect(tela, (178, 197, 191), (0, 58, 800, 254))
         pygame.draw.rect(tela, (95, 115, 124), (0, 166, 800, 146))
         for y in range(170, 312, 35):

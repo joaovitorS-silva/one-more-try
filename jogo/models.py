@@ -1,4 +1,6 @@
 import pygame
+from jogo.sistemas.sons import sons
+from jogo.settings import ALTURA_PERSONAGEM
 from jogo.settings import PONTOS_FACIL_ACERTO, PONTOS_MEDIO_ACERTO, PONTOS_DIFICIL_ACERTO
 from jogo.settings import PONTOS_FACIL_ERRO, PONTOS_MEDIO_ERRO, PONTOS_DIFICIL_ERRO
 
@@ -19,17 +21,25 @@ class Pelezin(Personagem):
         self.rect          = pygame.Rect(x, y, 33, 33)
         self.estado_do_tempo = estado_do_tempo  # ex: "sol", "chuva"
         self.pontuacao     = pontuacao
+        # Todas as cenas usam a mesma escala visual do quarto.
+        self.altura_visual = ALTURA_PERSONAGEM
 
         self.direcao = 'baixo'
         self.tempo_animacao = 0
         self.quadro_animacao = 0
+        self.tempo_passos = 0
 
     def atualizar_animacao(self, deslocamento, dt):
         dx, dy = deslocamento
         if not dx and not dy:
             self.tempo_animacao = 0
             self.quadro_animacao = 0
+            self.tempo_passos = 0
             return
+        self.tempo_passos -= dt
+        if self.tempo_passos <= 0:
+            sons.tocar('passo')
+            self.tempo_passos = 0.30
         direcao = ('direita' if dx > 0 else 'esquerda') if abs(dx) > abs(dy) else ('baixo' if dy > 0 else 'cima')
         if direcao != self.direcao:
             self.tempo_animacao = 0
@@ -70,6 +80,7 @@ class NPC(Personagem):
     def __init__(self, nome, x, y, largura=32, altura=32):
         super().__init__(nome, 0, x, y)  # velocidade 0: esses NPCs não andam
         self.rect = pygame.Rect(x, y, largura, altura)
+        self.altura_visual = None  # None mantém o tamanho do rect
 
 
 # ── Sistema de Questões ───────────────────────────────────────────────────────

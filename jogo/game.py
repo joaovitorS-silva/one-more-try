@@ -5,11 +5,14 @@ from jogo.cenas.menu import TelaInicial
 from jogo.ui.interface import texto
 from jogo.sistemas.progresso import Progresso
 from jogo.ui.caderno import desenhar_caderno
+from jogo.sistemas.sons import sons
 
 
 class Game:
     def __init__(self):
+        pygame.mixer.pre_init(44100, -16, 1, 512)
         pygame.init()
+        sons.iniciar()
         # SCALED mantém as coordenadas do jogo e do mouse em 800x600.
         self.tela = pygame.display.set_mode(
             (LARGURA, ALTURA), pygame.FULLSCREEN | pygame.SCALED
@@ -33,6 +36,7 @@ class Game:
         self.caderno_aberto = False
 
     def nova_partida(self):
+        sons.parar()
         self.progresso = Progresso()
         self.caderno_aberto = False
         self.pagina_caderno = 0
@@ -42,6 +46,7 @@ class Game:
         self.nota = 0
         self.pausado = False
         self.trocar_cena(TelaQuarto(self))
+        sons.tocar('iniciar')
 
     def notificar(self, mensagem):
         self.aviso = mensagem
@@ -50,6 +55,7 @@ class Game:
     def registrar(self, chave, titulo, descricao):
         if self.progresso.registrar(chave, titulo, descricao):
             self.notificar('Caderno atualizado: ' + titulo)
+            sons.tocar('descoberta')
 
     def reiniciar_manha(self):
         self.tentativa += 1
@@ -58,6 +64,7 @@ class Game:
         self.registrar('ciclo', 'Outra chance', 'A prova queimou e acordei no quarto. Minhas descobertas continuam neste caderno.')
         self.trocar_cena(TelaQuarto(self))
         self.notificar('Outra manhã. Suas memórias ficaram! TAB: caderno')
+        sons.tocar('iniciar')
 
     def executar(self):
         while self.rodando:
@@ -66,12 +73,21 @@ class Game:
             for evento in eventos:
                 if evento.type == pygame.QUIT:
                     self.sair()
+                elif evento.type == pygame.KEYDOWN and evento.key == pygame.K_F2:
+                    mudo = sons.alternar_mudo()
+                    self.notificar('Som desligado • F2: ativar' if mudo else 'Som ligado • F2: silenciar')
+                    if not mudo:
+                        sons.tocar('clique')
+                    eventos = []
+                    break
                 elif evento.type == pygame.KEYDOWN and evento.key == pygame.K_TAB:
                     if not isinstance(self.cena_atual, TelaInicial) and not self.pausado:
                         self.caderno_aberto = not self.caderno_aberto
+                        sons.tocar('pagina')
                     eventos = []
                     break
                 elif evento.type == pygame.KEYDOWN and evento.key == pygame.K_ESCAPE:
+                    sons.tocar('clique')
                     if self.caderno_aberto:
                         self.caderno_aberto = False
                         eventos = []
@@ -87,8 +103,10 @@ class Game:
                     if evento.type == pygame.KEYDOWN:
                         if evento.key == pygame.K_RIGHT:
                             self.pagina_caderno += 1
+                            sons.tocar('pagina')
                         elif evento.key == pygame.K_LEFT:
                             self.pagina_caderno -= 1
+                            sons.tocar('pagina')
             elif self.pausado:
                 for evento in eventos:
                     if evento.type == pygame.KEYDOWN and evento.key == pygame.K_m:
@@ -121,4 +139,5 @@ class Game:
         pygame.quit()
 
     def sair(self):
+        sons.parar()
         self.rodando = False

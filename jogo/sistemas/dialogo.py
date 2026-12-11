@@ -1,4 +1,5 @@
 import pygame
+from jogo.sistemas.sons import sons
 from jogo.ui.interface import texto
 from jogo.settings import FONTE_NOME, ALTURA, LARGURA
 
@@ -15,8 +16,10 @@ class GerenciadorDialogo:
     def iniciar(self):
         self.ativo = True
         self.indice_atual = 0
+        sons.tocar('dialogo')
 
     def proximo(self):
+        sons.tocar('clique')
         self.indice_atual += 1
         if self.indice_atual >= len(self.linhas):
             self.ativo = False

@@ -26,6 +26,9 @@ COR_OVERLAY        = (0, 0, 0, 150)  # RGBA — 150 controla a opacidade
 # ── Fonte ─────────────────────────────────────────────────────────────────────
 FONTE_NOME = "arial"
 
+# Altura visual do PeLezin em todas as cenas. A colisão continua nos pés.
+ALTURA_PERSONAGEM = 152
+
 # ── Pontuação ─────────────────────────────────────────────────────────────────
 PONTOS_FACIL_ACERTO   =  5
 PONTOS_MEDIO_ACERTO   = 10

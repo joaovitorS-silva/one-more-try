@@ -2,6 +2,7 @@ import pygame
 from jogo.settings import LARGURA, ALTURA, FONTE_NOME, BRANCO
 from jogo.models import Pelezin, NPC
 from jogo.sistemas.sprites import sprites
+from jogo.sistemas.sons import sons
 from jogo.ui.interface import texto
 from jogo.sistemas.dialogo import GerenciadorDialogo
 from jogo.objetos.objetos_cenarios import ObjetoCenario, Porta, Banco, Chao
@@ -96,11 +97,41 @@ class FaseExploracao(FaseBase):
         if voltando:
             cena.jogador.rect.topleft = getattr(cena, 'posicao_retorno', (650, 310))
         self.game.trocar_cena(cena)
+        sons.tocar('porta')
+
+    def perto(self, objeto):
+        if self.imagem_fundo is not None:
+            area = getattr(objeto, 'area_interacao', objeto.rect)
+            return self.jogador.rect.inflate(16, 16).colliderect(area)
+        return super().perto(objeto)
+
+    def mover_em_area(self, area, obstaculos):
+        antes = self.jogador.rect.topleft
+        teclas = pygame.key.get_pressed()
+        direcao = pygame.Vector2(int(teclas[pygame.K_d]) - int(teclas[pygame.K_a]),
+                                 int(teclas[pygame.K_s]) - int(teclas[pygame.K_w]))
+        if direcao.length_squared():
+            direcao = direcao.normalize() * self.jogador.velocidade * 60 * self.game.dt
+        for eixo in ('x', 'y'):
+            passo = round(getattr(direcao, eixo))
+            if not passo:
+                continue
+            sinal = 1 if passo > 0 else -1
+            # Subpassos impedem atravessar uma base fina com um quadro lento.
+            for _ in range(abs(passo)):
+                setattr(self.jogador.rect, eixo, getattr(self.jogador.rect, eixo) + sinal)
+                if (not area.contains(self.jogador.rect)
+                        or any(self.jogador.rect.colliderect(o) for o in obstaculos)):
+                    setattr(self.jogador.rect, eixo, getattr(self.jogador.rect, eixo) - sinal)
+                    break
+        self.jogador.atualizar_animacao(
+            (self.jogador.rect.x - antes[0], self.jogador.rect.y - antes[1]), self.game.dt)
 
     def alvo(self, evento=None):
         candidatos = [item for item in self.interacoes if self.perto(item[0])]
         if evento is not None and evento.type == pygame.MOUSEBUTTONDOWN:
-            candidatos = [item for item in candidatos if item[0].rect.collidepoint(evento.pos)]
+            candidatos = [item for item in candidatos
+                          if getattr(item[0], 'area_clique', item[0].rect).collidepoint(evento.pos)]
         if not candidatos:
             return None
         return min(candidatos, key=lambda item: pygame.Vector2(getattr(item[0], 'area_interacao', item[0].rect).center).distance_squared_to(self.jogador.rect.center))
@@ -124,6 +155,9 @@ class FaseExploracao(FaseBase):
         if self.dialogo.ativo or (self.desafio and self.desafio.ativo):
             self.jogador.atualizar_animacao((0, 0), self.game.dt)
             return
+        if self.imagem_fundo is not None and getattr(self, 'area_caminhada', None):
+            self.mover_em_area(self.area_caminhada, getattr(self, 'obstaculos', []))
+            return
         super().atualizar()
 
     def desenhar(self, tela):
@@ -137,14 +171,19 @@ class FaseExploracao(FaseBase):
             if objeto in self.objetos_no_fundo:
                 continue
             if isinstance(objeto, NPC):
-                sprites.desenhar(tela, objeto.nome.lower(), objeto.rect, (85, 155, 185))
-                texto(tela, objeto.nome, objeto.rect.x - 5, objeto.rect.y - 24, 17)
+                altura = getattr(objeto, 'altura_visual', None)
+                sprites.desenhar(tela, objeto.nome.lower(), objeto.rect, (85, 155, 185),
+                                 altura=altura)
+                topo = objeto.rect.bottom - (altura or objeto.rect.height)
+                texto(tela, objeto.nome, objeto.rect.centerx - 12, topo - 24, 17)
             else:
                 objeto.desenhar(tela, self._fonte_rotulo)
         for objeto, _, novidade in self.interacoes:
             if novidade():
-                pygame.draw.circle(tela, (250, 207, 105), (objeto.rect.centerx, objeto.rect.top - 38), 10)
-                texto(tela, '!', objeto.rect.centerx - 3, objeto.rect.top - 49, 18, (30, 35, 45))
+                altura = getattr(objeto, 'altura_visual', None)
+                topo = objeto.rect.bottom - altura if altura else objeto.rect.top
+                pygame.draw.circle(tela, (250, 207, 105), (objeto.rect.centerx, topo - 38), 10)
+                texto(tela, '!', objeto.rect.centerx - 3, topo - 49, 18, (30, 35, 45))
         if self.imagem_fundo is not None:
             sombra = pygame.Rect(0, 0, 42, 9)
             sombra.midbottom = self.jogador.rect.midbottom
@@ -183,7 +222,6 @@ class TelaQuarto(FaseExploracao):
             self.chao.rect.top = 555
             # O retângulo representa os pés, não toda a altura do sprite.
             self.jogador.rect = pygame.Rect(130, 484, 34, 16)
-            self.jogador.altura_visual = 152
             self.jogador.velocidade = 3
             self.posicao_retorno = (466, 484)
             self.area_caminhada = pygame.Rect(16, 438, 768, 74)
@@ -198,36 +236,6 @@ class TelaQuarto(FaseExploracao):
             self.porta.area_interacao = pygame.Rect(435, 453, 100, 49)
             self.escrivaninha.area_interacao = pygame.Rect(602, 463, 125, 39)
             self.relogio.area_interacao = pygame.Rect(20, 466, 65, 36)
-
-    def perto(self, objeto):
-        if self.imagem_fundo is None:
-            return super().perto(objeto)
-        area = getattr(objeto, 'area_interacao', objeto.rect)
-        return self.jogador.rect.inflate(16, 16).colliderect(area)
-
-    def atualizar(self):
-        if self.imagem_fundo is None:
-            return super().atualizar()
-        if self.dialogo.ativo or (self.desafio and self.desafio.ativo):
-            self.jogador.atualizar_animacao((0, 0), self.game.dt)
-            return
-        antes = self.jogador.rect.topleft
-        teclas = pygame.key.get_pressed()
-        direcao = pygame.Vector2(int(teclas[pygame.K_d]) - int(teclas[pygame.K_a]),
-                                 int(teclas[pygame.K_s]) - int(teclas[pygame.K_w]))
-        if direcao.length_squared():
-            direcao = direcao.normalize() * self.jogador.velocidade * 60 * self.game.dt
-        for eixo in ('x', 'y'):
-            passo = round(getattr(direcao, eixo))
-            # Subpassos impedem atravessar uma base fina com um quadro lento.
-            sinal = 1 if passo > 0 else -1
-            for _ in range(abs(passo)):
-                setattr(self.jogador.rect, eixo, getattr(self.jogador.rect, eixo) + sinal)
-                if not self.area_caminhada.contains(self.jogador.rect) or any(self.jogador.rect.colliderect(o) for o in self.obstaculos):
-                    setattr(self.jogador.rect, eixo, getattr(self.jogador.rect, eixo) - sinal)
-                    break
-        self.jogador.atualizar_animacao((self.jogador.rect.x - antes[0], self.jogador.rect.y - antes[1]), self.game.dt)
-
 
     def estudar(self):
         from jogo.ui.desafio import Desafio
@@ -261,6 +269,37 @@ class TelaCozinha(FaseExploracao):
         self.dialogo_mae = self.dialogo
         self.porta = self.adicionar(Porta(730, 240, 50, 120, 'Rua >'), self.proxima_fase)
         self.volta = self.adicionar(Porta(20, 200, 45, 105, '< Quarto'), lambda: self.ir(TelaQuarto, True))
+        self.imagem_fundo = sprites.carregar_fundo('cozinha', (LARGURA, ALTURA))
+        if self.imagem_fundo is not None:
+            # Coordenadas da cozinha.png depois de escalada para 800x600.
+            self.chao.rect.top = 580
+            self.volta.rect = pygame.Rect(16, 490, 54, 90)
+            self.porta.rect = pygame.Rect(700, 130, 84, 224)
+            self.mae.rect = pygame.Rect(520, 402, 34, 16)
+            self.mae.altura_visual = 130
+            self.mae.area_interacao = pygame.Rect(480, 382, 114, 76)
+            # O quarto fica na passagem à esquerda, abaixo das cadeiras.
+            self.volta.area_interacao = pygame.Rect(16, 490, 64, 90)
+            self.porta.area_interacao = pygame.Rect(700, 354, 84, 64)
+            self.objetos_no_fundo = [self.volta, self.porta]
+            # Como no quarto, apenas os pés colidem com os móveis e as paredes.
+            self.jogador.rect = pygame.Rect(130, 500, 34, 16)
+            self.jogador.velocidade = 3
+            self.posicao_retorno = (724, 380)
+            self.area_caminhada = pygame.Rect(16, 350, 768, 230)
+            self.obstaculos = [
+                pygame.Rect(0, 350, 45, 42),       # parede lateral
+                pygame.Rect(45, 330, 68, 36),      # fogão
+                pygame.Rect(113, 330, 373, 36),    # bancada e armários da pia
+                pygame.Rect(486, 330, 42, 36),     # vaso ao lado da geladeira
+                pygame.Rect(522, 330, 80, 37),     # geladeira
+                pygame.Rect(603, 330, 84, 37),     # cristaleira
+                pygame.Rect(54, 318, 204, 153),    # mesa
+                pygame.Rect(33, 310, 52, 144),     # cadeira à esquerda
+                pygame.Rect(59, 352, 96, 132),     # cadeira em primeiro plano
+                pygame.Rect(217, 308, 70, 150),    # cadeira à direita
+                pygame.Rect(766, 502, 34, 98),     # vaso no canto inferior direito
+            ]
 
     def conversar(self):
         self.game.progresso.conversas.add('mae')
@@ -288,6 +327,37 @@ class TelaRua(FaseExploracao):
         self.anotacoes = ObjetoCenario('Folhas de Ana', (240, 225, 160), 575, 390, 35, 25)
         if game.progresso.missao_ana not in ('encontradas', 'concluida'):
             self.adicionar(self.anotacoes, self.recolher, lambda: True)
+        self.imagem_fundo = sprites.carregar_fundo('ponto', (LARGURA, ALTURA))
+        if self.imagem_fundo is not None:
+            # Áreas alinhadas à imagem do ponto depois de escalada para 800x600.
+            self.chao.rect.top = 474
+            self.placa_onibus.rect = pygame.Rect(554, 140, 55, 310)
+            self.banco.rect = pygame.Rect(269, 322, 180, 105)
+            self.banco.area_interacao = pygame.Rect(281, 428, 157, 38)
+            self.volta.rect = pygame.Rect(16, 442, 54, 32)
+            self.volta.area_interacao = pygame.Rect(16, 442, 64, 32)
+            self.saida.rect = pygame.Rect(730, 412, 54, 62)
+            self.saida.area_interacao = pygame.Rect(710, 412, 74, 62)
+            self.anotacoes.rect = pygame.Rect(460, 440, 28, 16)
+            self.anotacoes.area_interacao = pygame.Rect(452, 432, 44, 34)
+            # Banco e placa já fazem parte da ilustração; as folhas continuam visíveis.
+            self.objetos_no_fundo = [self.placa_onibus, self.banco, self.volta, self.saida]
+            self.jogador.rect = pygame.Rect(130, 438, 34, 16)
+            self.jogador.velocidade = 3
+            self.posicao_retorno = (724, 438)
+            # Os pés ficam na calçada, entre o muro e o meio-fio.
+            self.area_caminhada = pygame.Rect(16, 404, 768, 70)
+            self.obstaculos = [
+                pygame.Rect(0, 404, 108, 37),      # árvore e canteiro
+                pygame.Rect(200, 398, 14, 34),     # pilar esquerdo da frente
+                pygame.Rect(218, 398, 10, 21),     # pilar esquerdo de trás
+                pygame.Rect(269, 370, 180, 57),    # assento e pés do banco
+                pygame.Rect(478, 398, 10, 20),     # pilar direito de trás
+                pygame.Rect(490, 398, 14, 34),     # pilar direito da frente
+                pygame.Rect(520, 396, 43, 10),     # base do cesto da lixeira
+                pygame.Rect(536, 400, 14, 34),     # suporte da lixeira
+                pygame.Rect(574, 404, 16, 45),     # poste da placa de ônibus
+            ]
 
     def descansar(self):
         self.dialogo_banco.iniciar()
@@ -315,6 +385,51 @@ class TelaCorredor(FaseExploracao):
         self.dialogo_amigos = self.dialogo
         self.volta = self.adicionar(Porta(20, 240, 45, 110, '< Ponto'), lambda: self.ir(TelaRua, True))
         self.saida = self.adicionar(Porta(730, 240, 45, 110, 'Prova >'), self.proxima_fase)
+        self.imagem_fundo = sprites.carregar_fundo('skola', (LARGURA, ALTURA))
+        if self.imagem_fundo is not None:
+            # Coordenadas do pátio ilustrado depois de escalado para 800x600.
+            self.chao.rect.top = 584
+            self.volta.rect = pygame.Rect(16, 548, 64, 36)
+            self.volta.area_interacao = pygame.Rect(16, 540, 86, 44)
+            self.saida.rotulo = 'Sala de prova'
+            self.saida.rect = pygame.Rect(315, 246, 168, 134)
+            self.saida.area_interacao = pygame.Rect(335, 381, 130, 50)
+            self.objetos_no_fundo = [self.volta, self.saida]
+            self.jogador.rect = pygame.Rect(175, 484, 34, 16)
+            self.jogador.velocidade = 3
+            self.posicao_retorno = (383, 410)
+            self.area_caminhada = pygame.Rect(16, 378, 768, 206)
+            for colega, posicao in zip(self.colegas, ((235, 448), (500, 442), (646, 450))):
+                colega.rect = pygame.Rect(*posicao, 34, 16)
+                colega.altura_visual = self.jogador.altura_visual
+                colega.area_interacao = colega.rect.inflate(56, 48)
+                # O clique usa o corpo visível; a proximidade continua nos pés.
+                colega.area_clique = pygame.Rect(0, 0, 80, colega.altura_visual)
+                colega.area_clique.midbottom = colega.rect.midbottom
+            self.obstaculos = [
+                pygame.Rect(0, 360, 236, 48),      # jardim e parede à esquerda
+                pygame.Rect(81, 382, 126, 46),     # banco esquerdo
+                pygame.Rect(237, 364, 26, 32),     # vaso externo esquerdo
+                pygame.Rect(267, 370, 20, 28),     # coluna esquerda
+                pygame.Rect(294, 360, 20, 26),     # vaso junto à porta, à esquerda
+                pygame.Rect(487, 360, 22, 27),     # vaso junto à porta, à direita
+                pygame.Rect(512, 370, 22, 28),     # coluna direita
+                pygame.Rect(534, 360, 73, 34),     # parede ao lado da entrada
+                pygame.Rect(567, 368, 32, 43),     # lixeira
+                pygame.Rect(607, 360, 193, 48),    # jardim à direita
+                pygame.Rect(649, 382, 140, 46),    # banco direito
+                pygame.Rect(0, 404, 88, 66),      # tronco e raízes da árvore
+                # Bases em degraus acompanham as diagonais dos canteiros da frente.
+                pygame.Rect(0, 450, 150, 34),
+                pygame.Rect(0, 484, 125, 18),
+                pygame.Rect(0, 502, 95, 20),
+                pygame.Rect(0, 522, 65, 20),
+                pygame.Rect(0, 542, 35, 22),
+                pygame.Rect(706, 512, 94, 22),
+                pygame.Rect(732, 534, 68, 22),
+                pygame.Rect(758, 556, 42, 28),
+            ]
+            self.obstaculos.extend(colega.rect for colega in self.colegas)
 
     def conversar_ana(self):
         progresso = self.game.progresso
@@ -343,8 +458,10 @@ class TelaCorredor(FaseExploracao):
     def conversar_carla(self):
         self.game.progresso.conversas.add('carla')
         self.game.registrar('regras', 'Preparação para a prova', 'São nove questões em 90 segundos. Meta: 50 pontos. Com -30, o tempo volta. TAB abre o caderno e pausa o cronômetro.')
-        self.falar(['Carla: Começa fácil e termina difícil. Você precisa de 50 pontos.', 'Carla: Revise no caderno com TAB. Entre naquela porta à direita quando estiver pronto.'])
+        entrada = 'pela porta central' if self.imagem_fundo is not None else 'pela porta à direita'
+        self.falar(['Carla: Começa fácil e termina difícil. Você precisa de 50 pontos.', f'Carla: Revise no caderno com TAB. Entre {entrada} quando estiver pronto.'])
 
     def proxima_fase(self):
         from jogo.cenas.sala_prova import TelaSalaProva
         self.game.trocar_cena(TelaSalaProva(self.game))
+        sons.tocar('porta')

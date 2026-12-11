@@ -1,4 +1,5 @@
 import pygame
+from jogo.sistemas.sons import sons
 from jogo.ui.interface import texto
 
 
@@ -18,6 +19,7 @@ class Desafio:
         if evento.type != pygame.KEYDOWN:
             return
         if evento.key == pygame.K_RETURN:
+            sons.tocar('clique')
             self.ativo = False
         elif not self.concluido and pygame.K_1 <= evento.key <= pygame.K_4:
             escolha = evento.key - pygame.K_1
@@ -25,7 +27,9 @@ class Desafio:
                 self.concluido = True
                 self.feedback = self.explicacao
                 self.ao_acertar()
+                sons.tocar('acerto')
             else:
+                sons.tocar('erro')
                 self.feedback = 'Ainda não. ' + self.explicacao + ' Tente outra vez.'
 
     def desenhar(self, tela):
